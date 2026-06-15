@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>고3 물리학 II - 트랜지스터 원리 시뮬레이션</title>
+    <style>
+        :root {
+            --bg-color: #ffffff;
+            --panel-bg: #f8f9fa;
+            --text-color: #212529;
+            --border-color: #ced4da;
+            --primary-color: #0d6efd;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: var(--bg-color); color: var(--text-color); display: flex; height: 100vh; overflow: hidden; }
+        
+        /* Layout */
+        #sidebar { width: 380px; background-color: var(--panel-bg); border-right: 1px solid var(--border-color); padding: 20px; display: flex; flex-direction: column; gap: 15px; overflow-y: auto; }
+        #canvas-container { flex: 1; display: flex; justify-content: center; align-items: center; background-color: #f1f3f5; position: relative; }
+        canvas { background-color: #ffffff; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); border: 1px solid var(--border-color); }
+
+        /* UI Elements */
+        h2 { font-size: 1.2rem; margin-bottom: 5px; color: #111; border-bottom: 2px solid var(--primary-color); padding-bottom: 5px; }
+        .group { background: #fff; padding: 12px; border-radius: 6px; border: 1px solid var(--border-color); }
+        .group-title { font-weight: bold; font-size: 0.9rem; margin-bottom: 8px; color: #495057; }
+        .radio-label { display: inline-flex; align-items: center; margin-right: 12px; cursor: pointer; font-size: 0.9rem; }
+        .radio-label input { margin-right: 5px; }
+        
+        /* Sliders */
+        .slider-label { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px; font-weight: 500; }
+        .slider { width: 100%; margin-bottom: 10px; }
+
+        /* Switch Button */
+        .btn-switch { display: block; width: 100%; padding: 12px; border: none; border-radius: 6px; font-weight: bold; font-size: 1rem; cursor: pointer; transition: all 0.2s; text-align: center; }
+        .btn-off { background-color: #dc3545; color: white; }
+        .btn-on { background-color: #198754; color: white; }
+
+        /* Data Display */
+        .data-row { display: flex; justify-content: space-between; margin: 4px 0; font-size: 0.9rem; }
+        .data-val { font-weight: bold; font-family: monospace; }
+        
+        /* Bar Graph */
+        .bar-container { background: #e9ecef; height: 10px; border-radius: 5px; overflow: hidden; margin-top: 2px; }
+        .bar { height: 100%; }
+        #bar-ie { background-color: #fd7e14; }
+        #bar-ib { background-color: #0d6efd; }
+        #bar-ic { background-color: #6f42c1; }
+
+        .info-box { font-size: 0.85rem; color: #495057; line-height: 1.4; background: #e8f4fd; padding: 10px; border-radius: 6px; border-left: 4px solid #0d6efd; }
+    </style>
+</head>
+<body>
+
+    <div id="sidebar">
+        <div>
+            <h2>트랜지스터 원리 시뮬레이터</h2>
+            <p style="font-size:0.8rem; color:#6c757d;">고등학교 3학년 물리학 II 수업자료</p>
+        </div>
+
+        <button id="btn-power" class="btn-switch btn-off">회로 구동: OFF</button>
+
+        <div class="group">
+            <div class="group-title">1. 구조 및 회로 방식 선택</div>
+            <div>
+                <span style="font-size:0.85rem; font-weight:bold; display:block; margin-bottom:2px;">접합 종류:</span>
+                <label class="radio-label"><input type="radio" name="tr-type" value="npn" checked> NPN</label>
+                <label class="radio-label"><input type="radio" name="tr-type" value="pnp"> PNP</label>
+            </div>
+            <div style="margin-top: 8px;">
+                <span style="font-size:0.85rem; font-weight:bold; display:block; margin-bottom:2px;">접지 방식:</span>
+                <label class="radio-label"><input type="radio" name="circuit-type" value="CE" checked> 공통 이미터 (CE)</label>
+                <label class="radio-label"><input type="radio" name="circuit-type" value="CB"> 공통 베이스 (CB)</label>
+            </div>
+            <div style="margin-top: 8px;">
+                <span style="font-size:0.85rem; font-weight:bold; display:block; margin-bottom:2px;">전원 공급 종류:</span>
+                <label class="radio-label"><input type="radio" name="power-type" value="DC" checked> 직류 (DC)</label>
+                <label class="radio-label"><input type="radio" name="power-type" value="AC"> 교류 (AC 입력변조)</label>
+            </div>
+        </div>
+
+        <div class="group">
+            <div class="group-title">2. 전압 조정 (V_in, V_CC)</div>
+            <div class="slider-label"><span>입력 전압 (V_in):</span><span id="val-v-in">0.70 V</span></div>
+            <input type="range" id="slide-v-in" class="slider" min="0" max="2" step="0.05" value="0.7">
+
+            <div class="slider-label"><span>컬렉터 전압 (V_CC):</span><span id="val-v-cc">6.0 V</span></div>
+            <input type="range" id="slide-v-cc" class="slider" min="1" max="12" step="0.5" value="6">
+        </div>
+
+        <div class="group">
+            <div class="group-title">3. 실시간 전류 측정 (I_E = I_B + I_C)</div>
+            <div>
+                <div class="data-row"><span>이미터 전류 (I_E):</span><span id="txt-ie" class="data-val">0.00 mA</span></div>
+                <div class="bar-container"><div id="bar-ie" class="bar" style="width: 0%;"></div></div>
+            </div>
+            <div style="margin-top: 6px;">
+                <div class="data-row"><span>베이스 전류 (I_B):</span><span id="txt-ib" class="data-val">0.00 mA</span></div>
+                <div class="bar-container"><div id="bar-ib" class="bar" style="width: 0%;"></div></div>
+            </div>
+            <div style="margin-top: 6px;">
+                <div class="data-row"><span>컬렉터 전류 (I_C):</span><span id="txt-ic" class="data-val">0.00 mA</span></div>
+                <div class="bar-container"><div id="bar-ic" class="bar" style="width: 0%;"></div></div>
+            </div>
+        </div>
+
+        <div class="group" style="background-color: #f8f0fc; border: 1px solid #d6b4fc;">
+            <div class="group-title" style="color: #6f42c1;">4. 전류증폭률 계산</div>
+            <div class="data-row" style="font-size: 1rem; align-items: center;">
+                <span id="amp-label" style="font-weight: bold;">전류증폭률:</span>
+                <span id="amp-val" class="data-val" style="color: #6f42c1; font-size:1.2rem;">-</span>
+            </div>
+        </div>
+
+        <div class="info-box">
+            <strong>💡 물리 개념 지도 안내:</strong><br>
+            • 전자는 모든 도선에 고르게 상주하며, 회로가 켜지면 <b>동시에 일제히</b> 이동합니다.<br>
+            • <b>녹색 점(●):</b> 전자의 실제 흐름 방향 (전류와 반대)<br>
+            • 베이스(중앙) 영역을 <b>직접 통과하여 확산하는 전자의 모습</b>을 고증했습니다.
+        </div>
+    </div>
+
+    <div id="canvas-container">
+        <canvas id="simCanvas" width="850" height="650"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('simCanvas');
+        const ctx = canvas.getContext('2d');
+
+        let isPowerOn = false;
+        let trType = 'npn'; 
+        let circuitType = 'CE'; 
+        let powerType = 'DC';
+        let vInSetting = 0.7;
+        let vCcSetting = 6.0;
+        let time = 0;
+
+        const beta = 80; 
+        const alpha = beta / (beta + 1);
+
+        let paths = { inputLoop: [], outputLoop: [] };
+        let inputParticles = [];
+        let outputParticles = [];
+
+        // UI 연결
+        const btnPower = document.getElementById('btn-power');
+        const slideVIn = document.getElementById('slide-v-in');
+        const slideVCc = document.getElementById('slide-v-cc');
+        const valVIn = document.getElementById('val-v-in');
+        const valVCc = document.getElementById('val-v-cc');
+        const txtIe = document.getElementById('txt-ie');
+        const txtIb = document.getElementById('txt-ib');
+        const txtIc = document.getElementById('txt-ic');
+        const barIe = document.getElementById('bar-ie');
+        const barIb = document.getElementById('bar-ib');
+        const barIc = document.getElementById('bar-ic');
+        const ampLabel = document.getElementById('amp-label');
+        const ampVal = document.getElementById('amp-val');
+
+        btnPower.addEventListener('click', () => {
+            isPowerOn = !isPowerOn;
+            btnPower.textContent = isPowerOn ? "회로 구동: ON" : "회로 구동: OFF";
+            btnPower.className = isPowerOn ? "btn-switch btn-on" : "btn-switch btn-off";
+        });
+
+        slideVIn.addEventListener('input', (e) => { vInSetting = parseFloat(e.target.value); valVIn.textContent = vInSetting.toFixed(2) + " V"; });
+        slideVCc.addEventListener('input', (e) => { vCcSetting = parseFloat(e.target.value); valVCc.textContent = vCcSetting.toFixed(1) + " V"; });
+        document.querySelectorAll('input[name="tr-type"]').forEach(el => el.addEventListener('change', (e) => { trType = e.target.value; }));
+        document.querySelectorAll('input[name="circuit-type"]').forEach(el => el.addEventListener('change', (e) => { circuitType = e.target.value; initStaticParticles(); }));
+        document.querySelectorAll('input[name="power-type"]').forEach(el => el.addEventListener('change', (e) => { powerType = e.target.value; }));
+
+        // 트랜지스터 크기 및 좌표 정의 (비대칭성 제거 및 완벽한 대칭화)
+        const trX = 325, trY = 140, trW = 210, trH = 180; 
+        const trYMid = trY + trH/2;
+
+        function updateCircuitPaths() {
+            // 과학적 고증: 전자가 공기를 통과하지 않고 정확히 도선을 따라 흐르도록 좌표 전면 수정
+            if (circuitType === 'CE') {
+                // 공통 이미터 회로 경로
+                paths.inputLoop = [
+                    {x: trX - 100, y: trYMid},           // 이미터 왼쪽 외곽선
+                    {x: trX + 35, y: trYMid},            // 이미터 내부 -> 베이스 접합면 진입
+                    {x: trX + 105, y: trYMid},           // 베이스 중심
+                    {x: trX + 105, y: trY + trH + 140},  // 베이스 단자 수직 하강 도선
+                    {x: trX - 100, y: trY + trH + 140},  // 하단 공통 도선 (V_in 배치 구간)
+                    {x: trX - 100, y: trYMid}            // 이미터 외곽선으로 복귀
+                ];
+                paths.outputLoop = [
+                    {x: trX - 100, y: trYMid},           // 공통 이미터 라인
+                    {x: trX + 35, y: trYMid},            // 이미터 내부 진입
+                    {x: trX + 105, y: trYMid},           // 베이스 영역 통과 (확산 고증)
+                    {x: trX + 175, y: trYMid},           // 컬렉터 영역 진입
+                    {x: trX + trW + 100, y: trYMid},     // 컬렉터 우측 외곽 도선
+                    {x: trX + trW + 100, y: trY + trH + 140}, // 우측 하단 (V_CC 배치 구간)
+                    {x: trX - 100, y: trY + trH + 140},  // 하단 공통 접지 도선
+                    {x: trX - 100, y: trYMid}
+                ];
+            } else {
+                // 공통 베이스 회로 경로
+                paths.inputLoop = [
+                    {x: trX - 100, y: trYMid},           // 이미터 좌측 도선
+                    {x: trX + 35, y: trYMid},            // 이미터 내부 진입
+                    {x: trX + 105, y: trYMid},           // 베이스 영역 도달
+                    {x: trX + 105, y: trY + trH + 170},  // 베이스 단자 공통선 하강
+                    {x: trX - 100, y: trY + trH + 170},  // 좌하단 도선
+                    {x: trX - 100, y: trYMid}
+                ];
+                paths.outputLoop = [
+                    {x: trX + 105, y: trY + trH + 170},  // 공통 베이스 하단선
+                    {x: trX + 105, y: trYMid},           // 베이스 중앙에서 출발
+                    {x: trX + 175, y: trYMid},           // 컬렉터 영역 진입
+                    {x: trX + trW + 100, y: trYMid},     // 우측 외곽 도선
+                    {x: trX + trW + 100, y: trY + trH + 170}, // 우하단 도선
+                    {x: trX + 105, y: trY + trH + 170}
+                ];
+            }
+        }
+
+        function initStaticParticles() {
+            updateCircuitPaths();
+            inputParticles = [];
+            outputParticles = [];
+            
+            let countIn = 30;
+            for(let i=0; i<countIn; i++) inputParticles.push({ progress: i / countIn });
+            
+            let countOut = 40;
+            for(let i=0; i<countOut; i++) outputParticles.push({ progress: i / countOut });
+        }
+
+        function getPointOnPath(path, progress) {
+            let p = progress % 1.0;
+            if (p < 0) p += 1.0;
+            let totalSegments = path.length - 1;
+            let segPercent = 1 / totalSegments;
+            let segIndex = Math.floor(p / segPercent);
+            if(segIndex >= totalSegments) segIndex = totalSegments - 1;
+            let segProgress = (p - (segIndex * segPercent)) / segPercent;
+            let p1 = path[segIndex];
+            let p2 = path[segIndex + 1];
+            return { x: p1.x + (p2.x - p1.x) * segProgress, y: p1.y + (p2.y - p1.y) * segProgress };
+        }
+
+        function animate() {
+            time += 0.04;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            let currentVIn = vInSetting;
+            if (powerType === 'AC' && isPowerOn) {
+                currentVIn = Math.max(0, vInSetting + Math.sin(time * 1.5) * 0.5);
+            }
+
+            let Current_B = (isPowerOn && currentVIn > 0.6) ? (currentVIn - 0.6) * 3 : 0;
+            let Current_C = Current_B * beta * (vCcSetting / 6.0);
+            let Current_E = Current_B + Current_C;
+
+            if (isPowerOn) {
+                txtIb.textContent = `${Current_B.toFixed(2)} mA`;
+                txtIc.textContent = `${Current_C.toFixed(1)} mA`;
+                txtIe.textContent = `${Current_E.toFixed(1)} mA`;
+                barIb.style.width = `${Math.min(100, Current_B * 25)}%`;
+                barIc.style.width = `${Math.min(100, Current_C * 0.4)}%`;
+                barIe.style.width = `${Math.min(100, Current_E * 0.4)}%`;
+
+                if (circuitType === 'CE') {
+                    ampLabel.innerHTML = "전류증폭률 (&beta; = I_C / I_B):";
+                    ampVal.textContent = Current_B > 0 ? (Current_C / Current_B).toFixed(1) : beta.toString();
+                } else {
+                    ampLabel.innerHTML = "전류증폭률 (&alpha; = I_C / I_E):";
+                    ampVal.textContent = Current_E > 0 ? (Current_C / Current_E).toFixed(3) : alpha.toFixed(3);
+                }
+            } else {
+                txtIb.textContent = "0.00 mA"; txtIc.textContent = "0.00 mA"; txtIe.textContent = "0.00 mA";
+                barIb.style.width = "0%"; barIc.style.width = "0%"; barIe.style.width = "0%";
+                ampVal.textContent = "-";
+            }
+
+            drawCircuitDiagram(currentVIn);
+
+            let dir = (trType === 'npn') ? 1 : -1;
+            let speedIn = isPowerOn ? (Current_B * 0.0012 * dir) : 0;
+            let speedOut = isPowerOn ? (Current_C * 0.0002 * dir) : 0;
+
+            inputParticles.forEach(p => {
+                if (isPowerOn) p.progress += speedIn;
+                let pt = getPointOnPath(paths.inputLoop, p.progress);
+                ctx.fillStyle = '#198754';
+                ctx.beginPath(); ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2); ctx.fill();
+            });
+
+            outputParticles.forEach(p => {
+                if (isPowerOn) p.progress += speedOut;
+                let pt = getPointOnPath(paths.outputLoop, p.progress);
+                ctx.fillStyle = '#6f42c1';
+                ctx.beginPath(); ctx.arc(pt.x, pt.y, 4.5, 0, Math.PI * 2); ctx.fill();
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        function drawCircuitDiagram(currentVIn) {
+            let type1 = (trType === 'npn') ? 'N' : 'P';
+            let type2 = (trType === 'npn') ? 'P' : 'N';
+
+            // 트랜지스터 3개 영역 정확히 삼등분 대칭화 (가로 70px 씩 총 210px)
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = '#212529';
+            
+            // 이미터
+            ctx.fillStyle = (type1 === 'N') ? '#e3f2fd' : '#ffebee';
+            ctx.fillRect(trX, trY, 70, trH); ctx.strokeRect(trX, trY, 70, trH);
+            
+            // 베이스
+            ctx.fillStyle = (type2 === 'P') ? '#ffebee' : '#e3f2fd';
+            ctx.fillRect(trX + 70, trY, 70, trH); ctx.strokeRect(trX + 70, trY, 70, trH);
+
+            // 컬렉터
+            ctx.fillStyle = (type1 === 'N') ? '#e3f2fd' : '#ffebee';
+            ctx.fillRect(trX + 140, trY, 70, trH); ctx.strokeRect(trX + 140, trY, 70, trH);
+
+            // 라벨링 겹침 현상 완벽 해결 (좌표 분리 및 폰트 크기 최적화)
+            ctx.fillStyle = '#212529'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
+            ctx.fillText(`이미터 (${type1})`, trX + 35, trY - 15);
+            ctx.fillText(`베이스 (${type2})`, trX + 105, trY - 15);
+            ctx.fillText(`컬렉터 (${type1})`, trX + 175, trY - 15);
+            ctx.textAlign = 'left'; // 원상 복구
+
+            // 도선 그리기
+            ctx.strokeStyle = '#212529'; ctx.lineWidth = 2.5;
+            ctx.beginPath();
+
+            if (circuitType === 'CE') {
+                ctx.moveTo(trX, trYMid); ctx.lineTo(trX - 100, trYMid);
+                ctx.lineTo(trX - 100, trY + trH + 140);
+                ctx.lineTo(trX + trW + 100, trY + trH + 140);
+                ctx.moveTo(trX + 105, trY + trH); ctx.lineTo(trX + 105, trY + trH + 140); // 베이스 수직 하강선 위치 조정
+                ctx.moveTo(trX + trW, trYMid); ctx.lineTo(trX + trW + 100, trYMid);
+                ctx.lineTo(trX + trW + 100, trY + trH + 140);
+                ctx.stroke();
+
+                drawGround(trX - 100, trY + trH + 140);
+                drawSource(trX - 100, trY + trH + 70, powerType, currentVIn, trType === 'npn' ? 'reverse' : 'normal', 'V_in');
+                drawSource(trX + trW + 100, trY + trH + 70, 'DC', vCcSetting, trType === 'npn' ? 'normal' : 'reverse', 'V_CC');
+            } else {
+                ctx.moveTo(trX + 105, trY + trH); ctx.lineTo(trX + 105, trY + trH + 170);
+                ctx.moveTo(trX, trYMid); ctx.lineTo(trX - 100, trYMid);
+                ctx.lineTo(trX - 100, trY + trH + 170);
+                ctx.lineTo(trX + 105, trY + trH + 170);
+                ctx.moveTo(trX + trW, trYMid); ctx.lineTo(trX + trW + 100, trYMid);
+                ctx.lineTo(trX + trW + 100, trY + trH + 170);
+                ctx.lineTo(trX + 105, trY + trH + 170);
+                ctx.stroke();
+
+                drawGround(trX + 105, trY + trH + 170);
+                drawSource(trX - 100, trY + trH + 85, powerType, currentVIn, trType === 'npn' ? 'reverse' : 'normal', 'V_EE');
+                drawSource(trX + trW + 100, trY + trH + 85, 'DC', vCcSetting, trType === 'npn' ? 'normal' : 'reverse', 'V_CB');
+            }
+        }
+
+        function drawSource(x, y, type, val, polarity, label) {
+            ctx.save();
+            ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#000000'; ctx.lineWidth = 2.5;
+            ctx.fillRect(x - 20, y - 20, 40, 40); // 기호 배치 영역 클리어
+
+            if (type === 'DC') {
+                ctx.beginPath();
+                if (polarity === 'normal') {
+                    ctx.moveTo(x - 18, y - 6); ctx.lineTo(x + 18, y - 6);
+                    ctx.moveTo(x - 10, y + 6); ctx.lineTo(x + 10, y + 6);
+                    ctx.stroke();
+                    ctx.font = '12px sans-serif'; ctx.fillStyle = '#000';
+                    ctx.fillText('+', x + 22, y - 4); ctx.fillText('-', x + 22, y + 10);
+                } else {
+                    ctx.moveTo(x - 10, y - 6); ctx.lineTo(x + 10, y - 6);
+                    ctx.moveTo(x - 18, y + 6); ctx.lineTo(x + 18, y + 6);
+                    ctx.stroke();
+                    ctx.font = '12px sans-serif'; ctx.fillStyle = '#000';
+                    ctx.fillText('-', x + 22, y - 4); ctx.fillText('+', x + 22, y + 10);
+                }
+            } else {
+                ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath();
+                for (let i = -8; i <= 8; i++) {
+                    let rx = x + i; let ry = y + Math.sin(i * 0.4) * 5;
+                    if (i === -8) ctx.moveTo(rx, ry); else ctx.lineTo(rx, ry);
+                }
+                ctx.stroke();
+            }
+
+            // LaTeX 수식 제거 및 기호와 절대 겹치지 않는 안전 거리 확보(오프셋 조정)
+            ctx.font = 'bold 15px sans-serif'; ctx.fillStyle = '#212529';
+            if (x < 400) {
+                ctx.fillText(`${label} = ${val.toFixed(2)}V`, x - 110, y + 5); // 좌측 전원 라벨
+            } else {
+                ctx.fillText(`${label} = ${val.toFixed(1)}V`, x + 35, y + 5);  // 우측 전원 라벨
+            }
+            ctx.restore();
+        }
+
+        function drawGround(x, y) {
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(x - 15, y); ctx.lineTo(x + 15, y);
+            ctx.moveTo(x - 10, y + 5); ctx.lineTo(x + 10, y + 5);
+            ctx.moveTo(x - 5, y + 10); ctx.lineTo(x + 10, y + 10);
+            ctx.stroke();
+        }
+
+        initStaticParticles();
+        animate();
+    </script>
+</body>
+</html>
